@@ -1732,6 +1732,12 @@ const BASE_CLASS_ID: ClassId = ClassId(NativeBytes::new([
 const EXTRUSION_CLASS_ID: ClassId = ClassId(NativeBytes::new([
     0x31, 0x11, 0xa9, 0x0c, 0xd0, 0x11, 0x8b, 0x83, 0x00, 0x08, 0x19, 0xb0, 0x05, 0x24, 0xdc, 0x09,
 ]));
+/// Feature-label class of the thirty-four-slot extrusion records (model cuts
+/// and extrudes in newer saves). Slots 0 to 7, 26 and the profile slot match
+/// the thirty-slot layout; slot 23 carries no boundary copy.
+const CUT_EXTRUSION_CLASS_ID: ClassId = ClassId(NativeBytes::new([
+    0x55, 0xdb, 0xdf, 0x16, 0xd3, 0x11, 0x8c, 0x9b, 0x60, 0x00, 0xf2, 0xb2, 0x1d, 0x6e, 0xef, 0xb0,
+]));
 /// Feature-label class of a surface extrusion.
 const SURFACE_EXTRUSION_CLASS_ID: ClassId = ClassId(NativeBytes::new([
     0xf0, 0xa4, 0x97, 0xe5, 0xd4, 0x11, 0xd8, 0x84, 0x10, 0x00, 0xfa, 0xa5, 0xbb, 0xa6, 0x47, 0xb5,
@@ -1944,7 +1950,7 @@ impl FeatureFamily {
     pub(crate) fn class_ids(self) -> &'static [ClassId] {
         match self {
             Self::Base => &[BASE_CLASS_ID, derived::CLASS_ID],
-            Self::Extrusion => &[EXTRUSION_CLASS_ID],
+            Self::Extrusion => &[EXTRUSION_CLASS_ID, CUT_EXTRUSION_CLASS_ID],
             Self::SurfaceExtrusion => &[SURFACE_EXTRUSION_CLASS_ID],
             Self::Fillet => &[FILLET_CLASS_ID, CORNER_ROUND_CLASS_ID],
             Self::Chamfer => &[CHAMFER_CLASS_ID],
@@ -3310,7 +3316,13 @@ fn project_extrusion(
     label: &PmDcFeatureLabel,
     index: &ProjectionIndex<'_>,
 ) -> Option<Result<(Feature, FeatureResultTopology), CodecError>> {
-    if source.properties.references().get(23)? != source.properties.references().get(1)? {
+    let references = source.properties.references();
+    if references.len() == 34 {
+        // The thirty-four-slot layout stores no boundary copy in slot 23.
+        if references.get(23)?.index() != 0 {
+            return None;
+        }
+    } else if references.get(23)? != references.get(1)? {
         return None;
     }
     let boundary = BoundaryProfile::new(source, label, 1, index);

@@ -114,10 +114,15 @@ pub(super) fn records(
             || (record.name == "edge"
                 && matches!(record.tokens.first(), Some(sab::Token::Ident(name)) if name == "edge"))
     }) || wrapped_snapshot(bytes, start, archive.first());
+    // Some saves store the retained attributes before the first topology
+    // record; the archive is still bounded and joinable when it holds any
+    // body/edge/face revision and ends at the data marker.
+    let contains_topology =
+        archive.iter().any(|record| matches!(record.head(), "body" | "edge" | "face"));
     let ends_with_marker = archive
         .last()
         .is_some_and(|record| record.name == "End-of-ASM-data");
-    if !starts_with_marker || !ends_with_marker {
+    if (!starts_with_marker && !contains_topology) || !ends_with_marker {
         return Err(CodecError::malformed("Inventor ASM archive bounds"));
     }
     archive.pop();

@@ -248,6 +248,40 @@ fn unchanged_corner_requires_one_edge_complete_names_and_the_exact_control_branc
 }
 
 #[test]
+fn a_perimeter_corner_uses_the_perimeter_forms_and_may_share_the_flange_names() {
+    use crate::feature::edge_selection::{EdgeInventory, SourceNames};
+    let (source, plate, properties) = fixture();
+    let mut operands = decode(&source, &plate, &properties).expect("corner graph");
+    operands.selection_sources = vec![193, 242, 244, 246];
+    operands.corner_form = (8, 3);
+    operands.control = true;
+    operands.relief_form = (501, 7);
+    operands.secondary_form = (501, 301);
+    operands.raw_value = 0;
+    let mut names = EdgeInventory {
+        generated_sources: Some(std::collections::HashMap::from([(
+            81,
+            SourceNames {
+                face_revisions: 4,
+                edge_revisions: 8,
+            },
+        )])),
+        generated_sources_complete: true,
+        ..Default::default()
+    };
+    assert!(unchanged(&operands, 81, &names));
+    // The single-edge forms do not prove a perimeter corner.
+    operands.relief_form = (501, 100);
+    operands.secondary_form = (501, 303);
+    assert!(!unchanged(&operands, 81, &names));
+    // ... nor does an incomplete name inventory.
+    operands.relief_form = (501, 7);
+    operands.secondary_form = (501, 301);
+    names.generated_sources_complete = false;
+    assert!(!unchanged(&operands, 81, &names));
+}
+
+#[test]
 fn unplaced_suppressed_and_flat_pattern_features_cannot_supply_an_unchanged_proof() {
     let mut feature: Feature = serde_json::from_value(serde_json::json!({
         "id":"test:model:feature#corner", "ordinal":3,
