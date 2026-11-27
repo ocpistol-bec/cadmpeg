@@ -385,6 +385,7 @@ pub(super) fn line(edge: &Record, records: &HashMap<i64, &Record>) -> Option<Edg
 pub(super) fn selected(
     records: &[Record],
     selectors: &[Selector],
+    multi: &[&super::historical::StoredSelector],
     names: &HashMap<u32, Option<EdgeName>>,
     schema: u32,
 ) -> HashMap<u32, EdgeGeometry> {
@@ -403,11 +404,16 @@ pub(super) fn selected(
         }
     }
     let mut out = HashMap::new();
-    for selector in selectors {
-        let Some(Some(name)) = names.get(&selector.source) else {
+    let sources: Vec<(u32, u32)> = selectors
+        .iter()
+        .map(|selector| (selector.source, selector.key))
+        .chain(multi.iter().map(|selector| (selector.source, selector.key)))
+        .collect();
+    for (source, key) in sources {
+        let Some(Some(name)) = names.get(&source) else {
             continue;
         };
-        let Some(owners) = matches.get(&(selector.source, selector.key)) else {
+        let Some(owners) = matches.get(&(source, key)) else {
             continue;
         };
         let samples = owners
@@ -425,7 +431,7 @@ pub(super) fn selected(
         };
         if let Some(first) = samples.first() {
             if samples.iter().all(|sample| sample == first) {
-                out.insert(selector.source, first.clone());
+                out.insert(source, first.clone());
             }
         }
     }

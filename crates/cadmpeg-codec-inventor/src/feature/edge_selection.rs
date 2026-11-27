@@ -438,6 +438,7 @@ fn is_edge(record: &Record) -> bool {
 fn names(
     records: &[Record],
     selectors: &[Selector],
+    multi: &[&historical::StoredSelector],
     schema: u32,
 ) -> HashMap<u32, Option<EdgeName>> {
     let edges: HashSet<_> = records
@@ -457,7 +458,7 @@ fn names(
             generated_names.entry(owner).or_default().insert(name);
         }
     }
-    unique_index(selectors.iter().filter_map(|selector| {
+    let join_single = |selector: &Selector| -> Option<EdgeName> {
         let owners = matches.get(&(selector.source, selector.key))?;
         let mut candidates = HashSet::new();
         for owner in owners {
@@ -469,9 +470,36 @@ fn names(
         }
         let mut candidates = candidates.into_iter();
         let name = candidates.next()?;
-        (name.generator == selector.generator && candidates.next().is_none())
-            .then_some((selector.source, name))
-    }))
+        (name.generator == selector.generator && candidates.next().is_none()).then_some(name)
+    };
+    // A selector that records several generators for one source is still
+    // resolvable when its matched owners each carry a single generated name
+    // and those names agree on one generator from the selector's list.
+    let join_multi = |selector: &&historical::StoredSelector| -> Option<EdgeName> {
+        let owners = matches.get(&(selector.source, selector.key))?;
+        let mut candidates = HashSet::new();
+        for owner in owners {
+            let names = generated_names.get(owner)?;
+            if names.len() != 1 {
+                return None;
+            }
+            let name = names.iter().next().unwrap();
+            if selector.generators.contains(&name.generator) {
+                candidates.insert(name.clone());
+            }
+        }
+        let mut candidates = candidates.into_iter();
+        let name = candidates.next()?;
+        (candidates.next().is_none()).then_some(name)
+    };
+    unique_index(
+        selectors
+            .iter()
+            .filter_map(|selector| join_single(selector).map(|name| (selector.source, name)))
+            .chain(multi.iter().filter_map(|selector| {
+                join_multi(selector).map(|name| (selector.source, name))
+            })),
+    )
 }
 
 /// Whether the selector-to-name join runs for a carrier schema. A schema-44
@@ -704,9 +732,13 @@ pub(super) fn inventory(
             ..EdgeInventory::default()
         });
     }
-    let names = names(&records, &selectors, carrier.schema);
+    let multi: Vec<&historical::StoredSelector> = stored_selectors
+        .iter()
+        .filter(|selector| selector.generators.len() > 1)
+        .collect();
+    let names = names(&records, &selectors, &multi, carrier.schema);
     let geometry = if sample_geometry {
-        geometry::selected(&records, &selectors, &names, carrier.schema)
+        geometry::selected(&records, &selectors, &multi, &names, carrier.schema)
             .into_iter()
             .map(|(source, geometry)| ((token.clone(), source), geometry))
             .collect()

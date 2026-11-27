@@ -52,6 +52,7 @@ fn matched_source_and_key_select_an_archived_generated_edge() {
             generator: 115,
             key: 7,
         }],
+        &[],
         44,
     );
     assert_eq!(
@@ -84,7 +85,7 @@ fn matching_requires_both_source_and_key_and_the_declared_generator() {
             key: 7,
         },
     ] {
-        assert!(names(&records(), &[selector], 44).is_empty());
+        assert!(names(&records(), &[selector], &[], 44).is_empty());
     }
 }
 
@@ -99,6 +100,7 @@ fn face_and_vertex_matches_do_not_select_edges() {
             generator: 115,
             key: 7
         }],
+        &[],
         44
     )
     .is_empty());
@@ -120,6 +122,7 @@ fn conflicting_generated_names_keep_the_selection_native() {
             generator: 115,
             key: 7
         }],
+        &[],
         44
     )
     .is_empty());
@@ -388,6 +391,7 @@ fn history_section_wrapper_retains_the_first_edge_revision_identity() {
             generator: 115,
             key: 7
         }],
+        &[],
         44
     )
     .get(&150)
@@ -566,6 +570,7 @@ fn legacy_carriers_join_a_selector_to_the_same_name_as_a_schema_44_carrier() {
         let names = names(
             &legacy_records(i64::from(schema)),
             &[LEGACY_SELECTOR],
+            &[],
             schema,
         );
         assert_eq!(
@@ -688,7 +693,7 @@ fn legacy_history_snapshots_join_like_active_records() {
         tokens.extend(record.tokens.iter().cloned());
         record.tokens = tokens.into();
     }
-    assert!(names(&records, &[LEGACY_SELECTOR], 38)
+    assert!(names(&records, &[LEGACY_SELECTOR], &[], 38)
         .get(&150)
         .is_some_and(Option::is_some));
 }
@@ -710,13 +715,13 @@ fn legacy_selectors_need_the_matching_key_generator_and_edge_owner() {
             ..LEGACY_SELECTOR
         },
     ] {
-        assert!(names(&records, &[selector], 38).is_empty());
+        assert!(names(&records, &[selector], &[], 38).is_empty());
     }
     let mut face_owner = legacy_records(38);
     face_owner[0].name = "face".into();
-    assert!(names(&face_owner, &[LEGACY_SELECTOR], 38).is_empty());
+    assert!(names(&face_owner, &[LEGACY_SELECTOR], &[], 38).is_empty());
     // A carrier schema 44 does not read the class-chain form.
-    assert!(names(&records, &[LEGACY_SELECTOR], 44).is_empty());
+    assert!(names(&records, &[LEGACY_SELECTOR], &[], 44).is_empty());
     // A second generated name on the owner keeps the selection native.
     let mut conflicting = legacy_records(38);
     conflicting.push(legacy_attribute(
@@ -726,7 +731,7 @@ fn legacy_selectors_need_the_matching_key_generator_and_edge_owner() {
         38,
         &[1, 115, -1, 8, 0, 2],
     ));
-    assert!(names(&conflicting, &[LEGACY_SELECTOR], 38).is_empty());
+    assert!(names(&conflicting, &[LEGACY_SELECTOR], &[], 38).is_empty());
 }
 
 #[test]

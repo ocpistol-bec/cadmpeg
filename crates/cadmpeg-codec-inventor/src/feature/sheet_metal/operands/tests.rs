@@ -116,20 +116,34 @@ fn either_relief_and_transition_boolean_keeps_the_equal_style_form() {
 }
 
 #[test]
-fn a_false_boolean_does_not_admit_a_form_other_than_the_style_form() {
-    for (control, form) in [(29, 31), (35, 32)] {
+fn a_same_domain_relief_form_other_than_the_style_default_is_admitted() {
+    let mut fixture = Fixture::new();
+    fixture.edit(29, |kind| {
+        if let PmDcFeaturePropertyKind::Boolean { value, .. } = kind {
+            *value = false;
+        }
+    });
+    fixture.edit(31, |kind| {
+        if let PmDcFeaturePropertyKind::SheetMetal {
+            definition: SheetMetalProperty::Enumeration { value, .. },
+        } = kind
+        {
+            *value += 1;
+        }
+    });
+    assert!(projected(&fixture).is_ok());
+}
+
+#[test]
+fn a_relief_or_transition_form_in_another_domain_is_refused() {
+    for form in [31, 32] {
         let mut fixture = Fixture::new();
-        fixture.edit(control, |kind| {
-            if let PmDcFeaturePropertyKind::Boolean { value, .. } = kind {
-                *value = false;
-            }
-        });
         fixture.edit(form, |kind| {
             if let PmDcFeaturePropertyKind::SheetMetal {
-                definition: SheetMetalProperty::Enumeration { value, .. },
+                definition: SheetMetalProperty::Enumeration { type_value, .. },
             } = kind
             {
-                *value += 1;
+                *type_value += 1;
             }
         });
         assert!(projected(&fixture).is_err());

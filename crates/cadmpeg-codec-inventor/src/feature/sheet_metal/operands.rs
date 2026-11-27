@@ -227,15 +227,29 @@ pub(crate) fn plate<'a>(
     let plate_direction = direction(slots[1]).refuse(PlateRefusal::Direction)?;
     let first_direction = direction(directions[0]).refuse(PlateRefusal::Direction)?;
     let second_direction = direction(directions[1]).refuse(PlateRefusal::Direction)?;
-    let v_axis = UnitVector3::normalized(normal.as_raw().cross(*u_axis.as_raw()))
+    // The attachment's first direction is the plate's U axis. The stored
+    // sketch frame carries it on U or on V, so align the frame to the first
+    // direction before validating the second.
+    let stored_v = UnitVector3::normalized(normal.as_raw().cross(*u_axis.as_raw()))
         .refuse(PlateRefusal::SecondDirection)?;
+    let (u_axis, v_axis) = if first_direction.as_raw().dot(*u_axis.as_raw()).abs()
+        >= 1.0 - EPS_ATTACHMENT_DIRECTION
+    {
+        (u_axis, stored_v)
+    } else if first_direction.as_raw().dot(*stored_v.as_raw()).abs()
+        >= 1.0 - EPS_ATTACHMENT_DIRECTION
+    {
+        (
+            stored_v,
+            UnitVector3::normalized(normal.as_raw().cross(*stored_v.as_raw()))
+                .refuse(PlateRefusal::SecondDirection)?,
+        )
+    } else {
+        return Err(PlateRefusal::FirstDirection);
+    };
     require(
         plate_direction.as_raw().dot(*first_direction.as_raw()) <= -1.0 + EPS_PLATE_DIRECTION,
         PlateRefusal::PlateDirection,
-    )?;
-    require(
-        first_direction.as_raw().dot(*u_axis.as_raw()).abs() >= 1.0 - EPS_ATTACHMENT_DIRECTION,
-        PlateRefusal::FirstDirection,
     )?;
     // The second direction is perpendicular to the first direction. It has a
     // positive component along V, or it is antiparallel to V when the first
@@ -352,12 +366,21 @@ pub(crate) fn relief<'a>(
         return Err(PlateRefusal::Relief);
     };
     let style_relief = property(style.bend_relief_form).and_then(enumeration);
+    let form = property(*form).and_then(enumeration);
+    // The relief width need not reuse the attachment's reference (some saves
+    // point the attachment at the seam gap); it is resolved to a length below.
+    // The relief form must live in the document's bend-relief domain and name a
+    // real form; the neutral relief records only the style default, so an equal
+    // domain with a non-null form is admitted.
+    let form_domain_matches = form
+        .zip(style_relief)
+        .is_some_and(|((form_type, _), (style_type, _))| form_type == style_type);
+    let form_names_a_relief = form.is_some_and(|(_, value)| value != 0);
     require(
         property(*control).and_then(boolean).is_some()
-            && same(*width, attachment[0])
             && same(*minimum_remnant, attachment[1])
-            && property(*form).and_then(enumeration).is_some()
-            && property(*form).and_then(enumeration) == style_relief,
+            && form_domain_matches
+            && form_names_a_relief,
         PlateRefusal::Relief,
     )?;
     Ok(SheetMetalRelief {
