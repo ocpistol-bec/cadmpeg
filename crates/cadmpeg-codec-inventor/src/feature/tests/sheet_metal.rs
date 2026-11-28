@@ -344,12 +344,17 @@ fn an_unrecognized_label_class_charges_one_note_per_class() {
 }
 
 #[test]
-fn the_unresolved_profile_cut_class_keeps_its_native_identity_and_loss() {
+fn the_unresolved_profile_cut_class_keeps_its_native_identity() {
     use cadmpeg_ir::features::NativeFeatureKind;
 
     let class = ClassId::try_from("55dbdf16d3118c9b6000f2b21d6eefb0".to_owned())
-        .expect("unresolved profile-cut class");
-    assert!(FeatureFamily::from_class_id(class).is_none());
+        .expect("modern profile-cut class");
+    // The thirty-four-slot cut class is a recognized extrusion, so a record it
+    // cannot project keeps the extrude native kind, not an unrecognized class.
+    assert!(matches!(
+        FeatureFamily::from_class_id(class),
+        Some(FeatureFamily::Extrusion)
+    ));
     let source = test_feature(100, 34, &[(0, 7), (6, 8)]);
     let label = test_label(100, 1, class, &[42]);
     let arena = DecodeArena::new();
@@ -362,15 +367,9 @@ fn the_unresolved_profile_cut_class_keeps_its_native_identity_and_loss() {
     assert!(matches!(
         feature.evaluation.definition(),
         FeatureDefinition::Operation(FeatureOperation::Native {
-            kind: NativeFeatureKind::Other(kind),
+            kind: NativeFeatureKind::Extrude,
             ..
-        }) if kind == "InventorClass:55dbdf16d3118c9b6000f2b21d6eefb0"
+        })
     ));
-    let losses = crate::feature::unrecognized_class_losses(&[feature]);
-    assert_eq!(losses.len(), 1);
-    assert_eq!(losses[0].code.namespace(), "inventor");
-    assert_eq!(
-        losses[0].code.local_code(),
-        "feature.native-class-unrecognized"
-    );
+    assert!(crate::feature::unrecognized_class_losses(&[feature]).is_empty());
 }

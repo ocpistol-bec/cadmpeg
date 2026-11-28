@@ -171,23 +171,16 @@ fn unchanged(
     inventory: &super::super::edge_selection::EdgeInventory,
 ) -> bool {
     let single_edge = values.selection_sources.len() == 1;
-    // The form signature identifies the flange kind: a corner on one flange edge
-    // carries the single-edge forms, while a perimeter flange corner (one per
-    // attached edge, shared tear relief) carries the perimeter forms.
-    let forms_ok = if single_edge {
-        matches!(
-            (values.control, values.relief_form, values.secondary_form),
-            (true, (304, 103), (304, 303))
-                | (true, (501, 103), (501, 303))
-                | (false, (501, 100), (501, 303))
-        )
-    } else {
-        values.selection_sources.len() > 1
-            && matches!(
-                (values.control, values.relief_form, values.secondary_form),
-                (true, (501, 7), (501, 301))
-            )
-    };
+    // The form signature identifies the corner treatment, not the edge count:
+    // the tear/open relief treatments carry the single-edge forms on any flange,
+    // while a perimeter flange's shared tear relief carries the perimeter forms.
+    let forms_ok = matches!(
+        (values.control, values.relief_form, values.secondary_form),
+        (true, (304, 103), (304, 303))
+            | (true, (501, 103), (501, 303))
+            | (false, (501, 100), (501, 303))
+            | (true, (501, 7), (501, 301))
+    );
     // A single-edge corner proves it left the body as it was by generating no
     // names; a perimeter corner is part of the flange that owns the edge names.
     let generated_names = inventory
@@ -204,6 +197,37 @@ fn unchanged(
 
 fn active_main(feature: &Feature) -> bool {
     feature.suppressed == Some(false) && !feature.source_properties.contains_key("history")
+}
+
+/// A flange bend whose attachment holds exactly one edge, generated or stored.
+fn single_edge(attachment: &EdgeSelection) -> bool {
+    match attachment {
+        EdgeSelection::Generated { edges, .. } => edges.len() == 1,
+        EdgeSelection::Historical { edges, .. } => edges.len() == 1,
+        _ => false,
+    }
+}
+
+/// The bend attaches to the flange's edges and the corner reaches the same set,
+/// so the attachment proves the corner's source records: a generated attachment
+/// carries the corner's source count (one edge for a single flange, every side
+/// for a perimeter), a historical attachment names the records themselves.
+fn bend_reaches_the_corner_edges(
+    attachment: &EdgeSelection,
+    selection_sources: &[u32],
+) -> bool {
+    match attachment {
+        EdgeSelection::Generated { edges, .. } => edges.len() == selection_sources.len(),
+        EdgeSelection::Historical { edges, .. } => {
+            let want: HashSet<u32> = selection_sources.iter().copied().collect();
+            edges
+                .iter()
+                .filter_map(|edge| edge.as_str().rsplit('-').next()?.parse::<u32>().ok())
+                .collect::<HashSet<u32>>()
+                == want
+        }
+        _ => false,
+    }
 }
 
 fn result_shared(source: &PmDcFeature, plate: &PmDcFeature) -> bool {
@@ -268,23 +292,24 @@ pub(in crate::feature) fn project(
         let plate_active = projected
             .iter()
             .any(|item| item.record == members.plate && item.neutral && active_main(&item.feature));
-        let bend = projected
+        let candidate = projected
             .iter()
             .find(|item| {
                 item.record == members.bend
                     && item.neutral
                     && plate_active
                     && active_main(&item.feature)
-            })
+            });
+        let bend = candidate
             .filter(|item| {
                 // The bend attaches to the flange's edges; the corner reaches the
-                // same set, so the attachment edge count is the corner's source
-                // count (one edge for a single flange, every side for a perimeter).
+                // same set, so the attachment proves the corner's sources.
                 matches!(item.feature.evaluation.definition(),
                 FeatureDefinition::Operation(FeatureOperation::SheetMetalBend {
-                    plate, attachment: EdgeSelection::Generated { edges, .. }, ..
+                    plate, attachment, ..
                 }) if plate == &plate_id
-                    && edges.len() == values.selection_sources.len())
+                    && (values.selection_sources.len() > 1 || single_edge(attachment))
+                    && bend_reaches_the_corner_edges(attachment, &values.selection_sources))
             })
             .map(|item| (item.feature.id.clone(), item.feature.ordinal));
         let Some(item) = projected
@@ -367,8 +392,8 @@ pub(in crate::feature) fn project(
         if let Some((bend, _)) = bend
             .filter(|(_, ordinal)| *ordinal < item.feature.ordinal && active_main(&item.feature))
         {
-            if result_shared
-                && unchanged(&values, source.header.source_index, &inventory.edge_inputs)
+            let unchanged = unchanged(&values, source.header.source_index, &inventory.edge_inputs);
+            if result_shared && unchanged
             {
                 for (name, value) in values.parameters()? {
                     item.feature.source_properties.insert(name, value);
