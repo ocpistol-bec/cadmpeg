@@ -132,8 +132,9 @@ pub(super) fn records(
     // Some saves store the retained attributes before the first topology
     // record; the archive is still bounded and joinable when it holds any
     // body/edge/face revision and ends at the data marker.
-    let contains_topology =
-        archive.iter().any(|record| matches!(record.head(), "body" | "edge" | "face"));
+    let contains_topology = archive
+        .iter()
+        .any(|record| matches!(record.head(), "body" | "edge" | "face"));
     let ends_with_marker = archive
         .last()
         .is_some_and(|record| record.name == "End-of-ASM-data");

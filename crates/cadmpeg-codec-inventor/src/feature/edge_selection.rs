@@ -135,8 +135,15 @@ fn duplicate_owner(record: &Record, fields: &[&Token], schema: u32) -> Option<i6
 
 fn generated_candidate(record: &Record) -> bool {
     if custom(record) {
+        // The MATCHED and FEATURE_DEPENDENCY attributes join selectors to names but
+        // store no `(source_index, name_value)` pair vector, so they are not source
+        // naming records and must not mark the generated set incomplete.
         return matches!(record.chunk(5), Some(Token::Str(family))
-            if family.starts_with("INV_NMX_") && family != "INV_NMX_MATCHED_ATTRIB");
+        if family.starts_with("INV_NMX_")
+            && !matches!(
+                family.as_str(),
+                "INV_NMX_MATCHED_ATTRIB" | "INV_NMX_FEATURE_DEPENDENCY_ATTRIB"
+            ));
     }
     record.name.contains("NMx_Brep_Name_tag")
         || record
@@ -178,7 +185,7 @@ pub(super) fn source_names(
         if schema != 44 {
             return None;
         }
-        let [Token::Str(family), Token::Long(1), Token::Long(44), Token::Long(1), Token::Long(source), Token::Long(-1), ..] =
+        let [Token::Str(family), Token::Long(1), Token::Long(44), Token::Long(count), pairs @ ..] =
             rest
         else {
             return None;
@@ -190,10 +197,37 @@ pub(super) fn source_names(
                 | "INV_NMX_BLEND_TAG"
                 | "INV_NMX_FLANGE_TAG"
                 | "INV_NMX_BEND_TAG"
+                // FEATURE_TAG and the SPLIT tags carry the same
+                // `1, 44, count, pairs` family values.
+                | "INV_NMX_FEATURE_TAG"
+                | "INV_NMX_SPLIT_VERTEX_TAG"
+                | "INV_NMX_SPLIT_EDGE_TAG"
+                | "INV_NMX_SPLIT_FACE_TAG"
         ) {
             return None;
         }
-        return Some((*owner, HashSet::from([u32::try_from(*source).ok()?])));
+        // The family values hold a positive source-name count, then that many
+        // ordered `(feature_source_index, name_value)` integer pairs, then the
+        // family-specific tail (which can hold non-integer values). The common
+        // form is count 1 with name value −1.
+        let count = usize::try_from(*count).ok()?;
+        let end = count.checked_mul(2)?;
+        if count == 0
+            || pairs.len() < end
+            || !pairs[..end]
+                .iter()
+                .all(|value| matches!(value, Token::Long(_)))
+        {
+            return None;
+        }
+        let mut sources = HashSet::new();
+        for pair in pairs[..end].chunks_exact(2) {
+            let Token::Long(source) = pair[0] else {
+                return None;
+            };
+            sources.insert(u32::try_from(*source).ok()?);
+        }
+        return Some((*owner, sources));
     }
     let family = legacy_family(record)?;
     let tail_len = match family {
@@ -483,7 +517,7 @@ fn names(
             if names.len() != 1 {
                 return None;
             }
-            let name = names.iter().next().unwrap();
+            let name = names.iter().next()?;
             if selector.generators.contains(&name.generator) {
                 candidates.insert(name.clone());
             }
@@ -496,9 +530,11 @@ fn names(
         selectors
             .iter()
             .filter_map(|selector| join_single(selector).map(|name| (selector.source, name)))
-            .chain(multi.iter().filter_map(|selector| {
-                join_multi(selector).map(|name| (selector.source, name))
-            })),
+            .chain(
+                multi.iter().filter_map(|selector| {
+                    join_multi(selector).map(|name| (selector.source, name))
+                }),
+            ),
     )
 }
 

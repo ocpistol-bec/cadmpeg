@@ -232,21 +232,20 @@ pub(crate) fn plate<'a>(
     // direction before validating the second.
     let stored_v = UnitVector3::normalized(normal.as_raw().cross(*u_axis.as_raw()))
         .refuse(PlateRefusal::SecondDirection)?;
-    let (u_axis, v_axis) = if first_direction.as_raw().dot(*u_axis.as_raw()).abs()
-        >= 1.0 - EPS_ATTACHMENT_DIRECTION
-    {
-        (u_axis, stored_v)
-    } else if first_direction.as_raw().dot(*stored_v.as_raw()).abs()
-        >= 1.0 - EPS_ATTACHMENT_DIRECTION
-    {
-        (
-            stored_v,
-            UnitVector3::normalized(normal.as_raw().cross(*stored_v.as_raw()))
-                .refuse(PlateRefusal::SecondDirection)?,
-        )
-    } else {
-        return Err(PlateRefusal::FirstDirection);
-    };
+    let (u_axis, v_axis) =
+        if first_direction.as_raw().dot(*u_axis.as_raw()).abs() >= 1.0 - EPS_ATTACHMENT_DIRECTION {
+            (u_axis, stored_v)
+        } else if first_direction.as_raw().dot(*stored_v.as_raw()).abs()
+            >= 1.0 - EPS_ATTACHMENT_DIRECTION
+        {
+            (
+                stored_v,
+                UnitVector3::normalized(normal.as_raw().cross(*stored_v.as_raw()))
+                    .refuse(PlateRefusal::SecondDirection)?,
+            )
+        } else {
+            return Err(PlateRefusal::FirstDirection);
+        };
     require(
         plate_direction.as_raw().dot(*first_direction.as_raw()) <= -1.0 + EPS_PLATE_DIRECTION,
         PlateRefusal::PlateDirection,

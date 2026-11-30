@@ -494,6 +494,70 @@ fn unknown_generated_name_forms_prevent_an_absence_proof() {
 }
 
 #[test]
+fn schema_44_names_with_several_pairs_keep_every_source() {
+    // A sweep-generated name with two source pairs, as stored on real parts.
+    let two = attribute(
+        0,
+        -1,
+        "INV_NMX_SWEEPGENERATED_TAG",
+        &[2, 1277, 66, 1179, -1, 5, 0, 18, 0, 0, 0, 0, 0, 0, 0, 0],
+    );
+    let (sources, complete) = generated_sources(std::slice::from_ref(&two), 44);
+    assert!(complete);
+    assert!(sources.contains_key(&1277));
+    assert!(sources.contains_key(&1179));
+    // And with three, the pair vector naming two features at once.
+    let three = attribute(
+        1,
+        -1,
+        "INV_NMX_SWEEPGENERATED_TAG",
+        &[
+            3, 1277, 36, 1202, 15, 1179, -1, 11, 0, 20, 0, 0, 0, 0, 0, 0, 0,
+        ],
+    );
+    let (sources, complete) = generated_sources(std::slice::from_ref(&three), 44);
+    assert!(complete);
+    assert!(sources.contains_key(&1277));
+    assert!(sources.contains_key(&1202));
+    assert!(sources.contains_key(&1179));
+}
+
+#[test]
+fn split_naming_families_supply_source_pairs() {
+    for family in [
+        "INV_NMX_SPLIT_VERTEX_TAG",
+        "INV_NMX_SPLIT_EDGE_TAG",
+        "INV_NMX_SPLIT_FACE_TAG",
+    ] {
+        let record = attribute(0, -1, family, &[1, 1181, -1, 7]);
+        let (sources, complete) = generated_sources(std::slice::from_ref(&record), 44);
+        assert!(complete, "{family}");
+        assert!(sources.contains_key(&1181), "{family}");
+    }
+}
+
+#[test]
+fn feature_tag_names_supply_pairs_and_dependency_attributes_do_not_break_completeness() {
+    let feature_tag = attribute(0, -1, "INV_NMX_FEATURE_TAG", &[1, 1181, -1]);
+    let dependency = attribute(1, -1, "INV_NMX_FEATURE_DEPENDENCY_ATTRIB", &[1, 1658]);
+    let (sources, complete) = generated_sources(&[feature_tag, dependency], 44);
+    assert!(complete);
+    assert!(sources.contains_key(&1181));
+}
+
+#[test]
+fn schema_44_pair_counts_outside_the_vector_prevent_an_absence_proof() {
+    // A zero count is not a naming record.
+    let zero = attribute(0, -1, "INV_NMX_GEN_TAG", &[0]);
+    let (_, complete) = generated_sources(std::slice::from_ref(&zero), 44);
+    assert!(!complete);
+    // A count beyond the stored pairs.
+    let short = attribute(0, -1, "INV_NMX_GEN_TAG", &[2, 115, -1]);
+    let (_, complete) = generated_sources(std::slice::from_ref(&short), 44);
+    assert!(!complete);
+}
+
+#[test]
 fn duplicate_qualifiers_need_a_separate_generated_name_on_the_same_owner() {
     let face = Record {
         index: 0,

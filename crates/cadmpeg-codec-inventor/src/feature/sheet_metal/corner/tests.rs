@@ -303,17 +303,51 @@ fn a_multi_edge_corner_with_the_single_edge_tear_forms_is_unchanged() {
     assert!(unchanged(&operands, 81, &names));
     // The tear forms stay valid when the flange owns the generated names.
     let mut names = names;
-    names.generated_sources.as_mut().expect("source inventory").insert(
-        81,
-        SourceNames {
-            face_revisions: 2,
-            edge_revisions: 4,
-        },
-    );
+    names
+        .generated_sources
+        .as_mut()
+        .expect("source inventory")
+        .insert(
+            81,
+            SourceNames {
+                face_revisions: 2,
+                edge_revisions: 4,
+            },
+        );
     assert!(unchanged(&operands, 81, &names));
     // An unknown treatment is not.
+    operands.relief_form = (501, 101);
+    assert!(!unchanged(&operands, 81, &names));
+}
+
+#[test]
+fn the_observed_tear_forms_are_proved_on_any_flange() {
+    use crate::feature::edge_selection::EdgeInventory;
+    let (source, plate, properties) = fixture();
+    let mut operands = decode(&source, &plate, &properties).expect("corner graph");
+    operands.selection_sources = vec![170, 219];
+    operands.corner_form = (8, 3);
+    operands.raw_value = 0;
+    let names = EdgeInventory {
+        generated_sources: Some(std::collections::HashMap::default()),
+        generated_sources_complete: true,
+        ..Default::default()
+    };
+    // The control-off 501:102 relief observed on a perimeter grate corner.
+    operands.control = false;
+    operands.relief_form = (501, 102);
+    operands.secondary_form = (501, 303);
+    assert!(unchanged(&operands, 81, &names));
+    // The 501:7 relief with the 501:303 secondary form observed on a bracket
+    // corner, single-edge and perimeter alike.
+    operands.control = true;
     operands.relief_form = (501, 7);
     operands.secondary_form = (501, 303);
+    assert!(unchanged(&operands, 81, &names));
+    operands.selection_sources.truncate(1);
+    assert!(unchanged(&operands, 81, &names));
+    // The same relief with the control-off setting is not proved.
+    operands.control = false;
     assert!(!unchanged(&operands, 81, &names));
 }
 

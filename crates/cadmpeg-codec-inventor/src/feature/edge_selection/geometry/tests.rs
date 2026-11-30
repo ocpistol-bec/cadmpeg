@@ -164,12 +164,16 @@ fn matched_edge_revision_geometry_is_independent_of_the_active_edge() {
     }];
     let names = HashMap::from([(55, Some(name))]);
     assert_eq!(
-        selected(&records, &selectors, &[], &names, 44)[&55].end.as_raw(),
+        selected(&records, &selectors, &[], &names, 44)[&55]
+            .end
+            .as_raw(),
         &Point3::new(110.0, 0.0, 0.0)
     );
     records.push(record(20, "edge", vec![Token::Ref(-1)]));
     assert_eq!(
-        selected(&records, &selectors, &[], &names, 44)[&55].end.as_raw(),
+        selected(&records, &selectors, &[], &names, 44)[&55]
+            .end
+            .as_raw(),
         &Point3::new(110.0, 0.0, 0.0)
     );
     records.push(attribute(
