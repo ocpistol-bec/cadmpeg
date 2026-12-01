@@ -13,7 +13,8 @@ use cadmpeg_core::CodecError;
 use cadmpeg_ir::features::edge_treatments::{ChamferGroup, FilletGroup, RadiusSpec};
 use cadmpeg_ir::features::evaluation::FeatureResultTopology;
 use cadmpeg_ir::features::extents::{
-    ExtrudeDirection, ExtrudeSide, ExtrusionDirectionSource, LinearTermination,
+    ExtrudeDirection, ExtrudeExtent, ExtrudeSide, ExtrudeStart, ExtrusionDirectionSource,
+    LinearTermination,
 };
 use cadmpeg_ir::features::holes::HoleKind;
 use cadmpeg_ir::features::parameters::{DesignParameter, ParameterValue};
@@ -23,7 +24,7 @@ use cadmpeg_ir::features::{
 };
 use cadmpeg_ir::ids::FeatureResultTopologyId;
 use cadmpeg_ir::math::{Point3, Vector3};
-use cadmpeg_ir::scalar::{Angle, Length};
+use cadmpeg_ir::scalar::{Angle, Length, NonZeroLength, PositiveLength};
 use cadmpeg_ir::sketches::Sketch;
 use cadmpeg_ir::CadIr;
 use serde::{Deserialize, Serialize};
@@ -33,7 +34,7 @@ use crate::pmdc::{
     content_header, inventor_id, reference_list, state_content_header, type_id_string, u32_list,
     Cursor, PmDcContentHeader, PmDcReferenceList, PmDcU32List,
 };
-use crate::record_identity::{push_record, Located, RecordPayload};
+use crate::record_identity::{push_record, Located, RecordIdentity, RecordPayload};
 use crate::record_issue::{RecordIssue, RecordIssueFamily};
 use crate::rse::{RecordFrameState, RseInventory, SegmentBulkState, SegmentKind};
 use crate::{design::DesignInventory, sketch::SketchInventory};
@@ -2556,7 +2557,10 @@ pub(crate) fn project(
                             ) {
                                 Ok(value) => Some(Ok(value)),
                                 Err(PlateError::Codec(error)) => Some(Err(error)),
-                                Err(PlateError::Refused(refusal)) => {
+                                Err(PlateError::Refused(refusal)) => project_face_extrusion(
+                                    ctx, feature, &index, inventory,
+                                )
+                                .or_else(|| {
                                     if is_bent_plate(feature) {
                                         plate_refusals.insert(feature.id(), refusal);
                                     } else {
@@ -2564,7 +2568,7 @@ pub(crate) fn project(
                                             .insert(feature.id(), face_refusal(feature, &index));
                                     }
                                     None
-                                }
+                                }),
                             }
                         })
                     }
@@ -3697,8 +3701,9 @@ fn project_revolve(
     Some(Ok((feature, result)))
 }
 
-/// The profile sketch of each plate: a face label's participants are one
-/// planar sketch and one plate feature record.
+/// The profile sketch of each plate: a face label's participants name the
+/// plate's planar sketch and plate feature record, and a face with a paired
+/// bend names that bend as a third participant.
 fn plate_sketches<'a>(
     inventory: &'a FeatureInventory,
     sketch: &'a SketchInventory,
@@ -3726,8 +3731,16 @@ fn plate_sketches<'a>(
     let mut plates = sheet_metal::projection::profiles(inventory, &sketches);
     for label in &inventory.labels {
         let token = label.identity.segment_token.as_str();
-        let [first, second] = label.participants.references() else {
+        let participants = label.participants.references();
+        if participants.len() > 3 {
             continue;
+        }
+        let [first, second] = match participants.len() {
+            2 => [&participants[0], &participants[1]],
+            3 if features.contains(&(token, participants[2].index().saturating_sub(1))) => {
+                [&participants[0], &participants[1]]
+            }
+            _ => continue,
         };
         let (Some(sketch_ordinal), Some(plate_ordinal)) =
             (first.index().checked_sub(1), second.index().checked_sub(1))
@@ -3850,6 +3863,155 @@ fn project_plate(
     Some(Ok((feature, result)))
 }
 
+/// The face label that claims a plate: its participants name the face's
+/// planar sketch, the plate, and the face's paired bend, in that order.
+fn face_label_of<'a>(
+    plate: &PmDcFeature,
+    index: &ProjectionIndex<'_>,
+    inventory: &'a FeatureInventory,
+) -> Option<&'a PmDcFeatureLabel> {
+    let token = plate.identity.segment_token.as_str();
+    let claim = plate.identity.record_ordinal.checked_add(1)?;
+    inventory.labels.iter().find(|label| {
+        let references = label.participants.references();
+        label.identity.segment_token.as_str() == token
+            && references.len() == 3
+            && references[1].index() == claim
+            && index
+                .sketches
+                .get(&(token, references[0].record_ordinal().unwrap_or(u32::MAX)))
+                .is_some_and(Option::is_some)
+            && inventory.features.iter().any(|record| {
+                record.identity.segment_token.as_str() == token
+                    && record.identity.record_ordinal
+                        == references[2].record_ordinal().unwrap_or(u32::MAX)
+            })
+    })
+}
+
+/// The join extrude that restores a face's style thickness.
+///
+/// A sheet-metal face has no feature record of its own: a label claims the
+/// plate that owns the face, naming the face's planar sketch and the face's
+/// paired bend. The face's profile is the plate's own profile selection,
+/// swept from the sketch plane against the face's stored direction for the
+/// part's style thickness; its result is the plate's collection output,
+/// carried under the face's own record ordinal so the history keeps the
+/// plate and the face distinct. Its native reference is the face's label
+/// record: the label's owner need not be a feature record of its own.
+fn project_face_extrusion(
+    ctx: &DecodeContext<'_>,
+    plate: &PmDcFeature,
+    index: &ProjectionIndex<'_>,
+    inventory: &FeatureInventory,
+) -> Option<Result<(Feature, FeatureResultTopology), CodecError>> {
+    let token = plate.identity.segment_token.as_str();
+    let face = face_label_of(plate, index, inventory)?;
+    let face_ordinal = face.header.owner.record_ordinal()?;
+    if face_ordinal == plate.identity.record_ordinal {
+        return None;
+    }
+    let references = face.participants.references();
+    let sketch_ordinal = references.first()?.record_ordinal()?;
+    if enum16(plate, 16, PmDcFeatureEnumFamily::PartOperation, index)? != 3
+        || FeatureFamily::Plate.output_slot(plate) != 15
+    {
+        return None;
+    }
+    let selection = slot_property(plate, 0, index)?;
+    let PmDcFeaturePropertyKind::ProfileSelection { entity_link, .. } = &selection.kind else {
+        return None;
+    };
+    let link = entity_link.index().checked_sub(1)?;
+    let sketch = index
+        .sketches
+        .get(&(token, sketch_ordinal))
+        .and_then(Option::as_ref)?;
+    let sketch_id = index.sketch_ids.get(sketch.id().as_str())?.clone();
+    let neutral_sketch = index.sketches_by_id.get(sketch_id.as_str())?;
+    let profile = index
+        .profiles
+        .regions(token, sketch_ordinal, neutral_sketch, &[link])?;
+    let (_, normal, _) = neutral_sketch.resolved_placement()?;
+    let stored = resolve_direction(plate, 1, index).and_then(|record| {
+        cadmpeg_ir::units::UnitVector3::normalized(Vector3::new(
+            record.direction[0].get(),
+            record.direction[1].get(),
+            record.direction[2].get(),
+        ))
+    })?;
+    let travel = match face_side(plate, index)? {
+        cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide::Forward => stored,
+        cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide::Reverse => {
+            stored.reversed()
+        }
+        // `face_side` admits only the two one-sided faces; the symmetric
+        // side is rejected by the `?` above, so this arm keeps the match
+        // exhaustive.
+        cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide::Symmetric => return None,
+    };
+    let normal = cadmpeg_ir::units::UnitVector3::normalized(*normal.as_raw())?;
+    let travel = travel.as_raw().dot(*normal.as_raw());
+    let direction = if travel >= 1.0 - EPS_FEATURE_PROJECT_HOLE_E10 {
+        ExtrudeDirection::ProfileNormal {}
+    } else if travel <= -(1.0 - EPS_FEATURE_PROJECT_HOLE_E10) {
+        ExtrudeDirection::ReversedProfileNormal {}
+    } else {
+        return None;
+    };
+    let style = sheet_metal::projection::style(&inventory.sheet_metal_styles, token)?;
+    let thickness = NonZeroLength::from(
+        PositiveLength::try_from(length_reference(token, style.thickness.index(), index)?).ok()?,
+    );
+    let collection = slot_property(plate, 15, index)?;
+    let face_identity = RecordIdentity {
+        segment_token: plate.identity.segment_token.clone(),
+        record_ordinal: face_ordinal,
+        type_id: plate.identity.type_id.clone(),
+    };
+    let (feature_id, result) = match result_from_collection(ctx, &face_identity, collection, index)?
+    {
+        Ok(value) => value,
+        Err(error) => return Some(Err(error)),
+    };
+    if let Err(error) = ctx.charge_entities(1, "project Inventor feature") {
+        return Some(Err(error));
+    }
+    let feature = Feature {
+        product_definition: None,
+        id: feature_id,
+        ordinal: u64::from(face.index),
+        name: face.name().map(str::to_owned),
+        suppressed: None,
+        dependencies: DistinctMembers::default(),
+        source_properties: BTreeMap::new(),
+        source_tag: Some("sheet_metal_face".into()),
+        source_text: None,
+        source_content: FeatureContent::default(),
+        evaluation: cadmpeg_ir::features::evaluation::FeatureEvaluation::from_definition(
+            FeatureDefinition::Operation(FeatureOperation::Extrude {
+                profile: ProfileRef::Planar(profile),
+                direction,
+                start: ExtrudeStart::ProfilePlane {},
+                extent: ExtrudeExtent::OneSided {
+                    side: ExtrudeSide {
+                        termination: LinearTermination::Blind { length: thickness },
+                        draft: None,
+                    },
+                },
+                op: cadmpeg_ir::features::operation_settings::BooleanOp::Join,
+                solid: Some(true),
+                face_maker: None,
+                inner_wire_taper: None,
+                length_along_profile_normal: None,
+                allow_multi_profile_faces: None,
+            }),
+        ),
+        native_ref: Some(face.id()),
+    };
+    Some(Ok((feature, result)))
+}
+
 fn plate_profile(
     source: &PmDcFeature,
     index: &ProjectionIndex<'_>,
@@ -3896,6 +4058,35 @@ fn plate_side(
             type_value: 2,
             value: 0,
         } => cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide::Forward,
+        _ => return None,
+    })
+}
+
+/// The side of a face's join extrusion: the base-flange side, plus the
+/// proven enumeration value 1 that a reverse face stores.
+fn face_side(
+    source: &PmDcFeature,
+    index: &ProjectionIndex<'_>,
+) -> Option<cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide> {
+    use cadmpeg_ir::features::sheet_metal_forms::SheetMetalThicknessSide;
+    Some(match slot_property(source, 2, index)?.kind {
+        PmDcFeaturePropertyKind::Boolean { value, .. } => {
+            if value {
+                SheetMetalThicknessSide::Reverse
+            } else {
+                SheetMetalThicknessSide::Forward
+            }
+        }
+        PmDcFeaturePropertyKind::Enumeration {
+            family: PmDcFeatureEnumFamily::PlateSide,
+            type_value: 2,
+            value: 0,
+        } => SheetMetalThicknessSide::Forward,
+        PmDcFeaturePropertyKind::Enumeration {
+            family: PmDcFeatureEnumFamily::PlateSide,
+            type_value: 2,
+            value: 1,
+        } => SheetMetalThicknessSide::Reverse,
         _ => return None,
     })
 }
