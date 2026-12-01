@@ -4,10 +4,12 @@ use super::*;
 
 fn grid<C>(omitted_instances: Vec<[u32; 2]>) -> PatternTransform<C> {
     PatternTransform::Linear {
+        extent: false,
         direction: Some(direction(1.0, 0.0, 0.0)),
         spacing: PositiveLength::new(3.0).unwrap(),
         count: 3,
         second: Some(LinearPatternDirection {
+            extent: false,
             direction: direction(0.0, 1.0, 0.0),
             spacing: PositiveLength::new(4.0).unwrap(),
             count: 2,

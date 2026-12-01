@@ -45209,6 +45209,7 @@
                       "y": -0.0,
                       "z": -1.0
                     },
+                    "extent": false,
                     "kind": "linear",
                     "omitted_instances": [],
                     "spacing": 8.0,

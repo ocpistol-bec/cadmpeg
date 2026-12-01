@@ -52,21 +52,37 @@ fn run(
     spacing: cadmpeg_ir::scalar::PositiveLength,
     count: u32,
     symmetric: bool,
+    extent: bool,
 ) -> Projected<PatternRun<Length>> {
     if symmetric {
         return Err("the alternating symmetric pattern indices have no equivalent v11 run");
     }
-    Ok(PatternRun {
-        spacing: Spacing::Pitch {
+    let span = if extent {
+        Spacing::Span {
+            count: Dimension::Literal(count),
+            span: Dimension::Literal(
+                Length::new(span_value(spacing, count)).ok_or("the pattern span is invalid")?,
+            ),
+        }
+    } else {
+        Spacing::Pitch {
             count: Dimension::Literal(count),
             pitch: Dimension::Literal(
                 Length::new(spacing.get()).ok_or("the pattern pitch is invalid")?,
             ),
-        },
+        }
+    };
+    Ok(PatternRun {
+        spacing: span,
         sides: Some(RunSides::One),
         seed: None,
         increments: Vec::new(),
     })
+}
+
+/// The whole span of a run whose `count` instances are `spacing` apart.
+fn span_value(spacing: cadmpeg_ir::scalar::PositiveLength, count: u32) -> f64 {
+    spacing.get() * f64::from(count.saturating_sub(1))
 }
 
 pub(super) fn project(seeds: &[PatternSeed], pattern: &PatternKind) -> Projected<new::Pattern> {
@@ -104,6 +120,7 @@ pub(super) fn project(seeds: &[PatternSeed], pattern: &PatternKind) -> Projected
             direction,
             spacing,
             count,
+            extent,
             second,
             omitted_instances,
             symmetric,
@@ -127,14 +144,14 @@ pub(super) fn project(seeds: &[PatternSeed], pattern: &PatternKind) -> Projected
                     direction: swept::direction(
                         direction.ok_or("the pattern direction is absent")?,
                     )?,
-                    run: run(*spacing, *count, *symmetric)?,
+                    run: run(*spacing, *count, *symmetric, *extent)?,
                 },
                 second: second
                     .as_ref()
                     .map(|value| -> Projected<_> {
                         Ok(LinearRun {
                             direction: swept::direction(value.direction)?,
-                            run: run(value.spacing, value.count, value.symmetric)?,
+                            run: run(value.spacing, value.count, value.symmetric, value.extent)?,
                         })
                     })
                     .transpose()?,

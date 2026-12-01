@@ -21,6 +21,7 @@ fn is_linear_pattern_accepts_linear_and_rejects_mirror_and_native_features() {
     for (transform, expected) in [
         (
             PatternTransform::Linear {
+                extent: false,
                 direction: None,
                 spacing: PositiveLength::new(1.0).expect("positive spacing"),
                 count: 2,
@@ -1434,7 +1435,7 @@ fn rectangular_pattern_direction_controls_keep_unsettled_modes_native() {
     for version in [19, 25] {
         let base = if version >= 21 { 18 } else { 12 };
         for axis in 0..2 {
-            for offset in [6, 8, 10, 12] {
+            for offset in [8, 10, 12] {
                 let source = pattern(version, true);
                 let mut payload = (*source).clone();
                 payload.property_slots[base + offset + axis] = reference(99);
@@ -1453,6 +1454,127 @@ fn rectangular_pattern_direction_controls_keep_unsettled_modes_native() {
             }
         }
     }
+}
+
+#[test]
+fn rectangular_pattern_extent_mode_derives_spacing_from_the_grid_span() {
+    let flag = PmDcFeaturePropertyKind::Boolean {
+        name: String::new(),
+        name_value: 0,
+        value: true,
+    };
+    for version in [19, 25] {
+        let base = if version >= 21 { 18 } else { 12 };
+        let extent_source = |axis: usize| {
+            let source = pattern(version, true);
+            let mut payload = (*source).clone();
+            payload.property_slots[base + 6 + axis] = reference(99);
+            Located::new(payload, source.identity.type_id.clone(), segment(), 20)
+        };
+        // The stored distance is the whole span; the gap between the three
+        // first-axis instances is the span over two steps, while the second
+        // axis keeps its stored spacing.
+        let feature =
+            project_fixture_with_spacings(&extent_source(0), [4.0, 6.0], |_, _, properties| {
+                properties.push(test_property(98, flag.clone()));
+            })
+            .expect("extent mode on the first axis projects");
+        assert_linear(&feature, 2.0, 6.0);
+        assert_extent(&feature, true, false);
+        // The same span on the second axis, whose two instances leave one
+        // step, keeps the gap equal to the span.
+        let feature =
+            project_fixture_with_spacings(&extent_source(1), [4.0, 6.0], |_, _, properties| {
+                properties.push(test_property(98, flag.clone()));
+            })
+            .expect("extent mode on the second axis projects");
+        assert_linear(&feature, 4.0, 6.0);
+        assert_extent(&feature, false, true);
+        // A span that runs against the stored direction has no positive gap.
+        let feature =
+            project_fixture_with_spacings(&extent_source(0), [-4.0, 6.0], |_, _, properties| {
+                properties.push(test_property(98, flag.clone()));
+            });
+        assert!(feature.is_none());
+        // A single instance uses no steps; the span itself stays the gap.
+        let source = pattern(version, true);
+        let mut payload = (*source).clone();
+        payload.property_slots[base + 7] = reference(99);
+        if payload.extension_values.len() > 5 {
+            payload.extension_values[5] = 3;
+        }
+        let source = Located::new(payload, source.identity.type_id.clone(), segment(), 20);
+        let feature = project_fixture_with_spacings(&source, [4.0, 6.0], |_, _, properties| {
+            properties.retain(|record| record.identity.record_ordinal != 88);
+            properties.push(test_property(
+                88,
+                PmDcFeaturePropertyKind::RdxVariable {
+                    name: String::new(),
+                    name_value: 0,
+                    nominal_value: 1,
+                    model_value: 1,
+                },
+            ));
+            properties.push(test_property(98, flag.clone()));
+        })
+        .expect("a single extent-mode instance projects");
+        assert_linear_counts(&feature, 4.0, 6.0, 1);
+        assert_extent(&feature, false, true);
+    }
+}
+
+fn assert_linear(feature: &Feature, first_spacing: f64, second_spacing: f64) {
+    assert_linear_counts(feature, first_spacing, second_spacing, 2);
+}
+
+fn assert_linear_counts(
+    feature: &Feature,
+    first_spacing: f64,
+    second_spacing: f64,
+    second_count: u32,
+) {
+    let FeatureDefinition::Operation(FeatureOperation::Pattern {
+        pattern: construction,
+        ..
+    }) = feature.evaluation.definition()
+    else {
+        panic!("pattern");
+    };
+    let PatternTransform::Linear {
+        spacing,
+        count,
+        second,
+        ..
+    } = construction.definition()
+    else {
+        panic!("linear pattern");
+    };
+    assert_eq!(
+        spacing,
+        &PositiveLength::new(first_spacing).expect("valid synthetic pattern fixture")
+    );
+    assert_eq!(count, &3);
+    let second = second.as_ref().expect("second axis");
+    assert_eq!(
+        second.spacing,
+        PositiveLength::new(second_spacing).expect("valid synthetic pattern fixture")
+    );
+    assert_eq!(second.count, second_count);
+}
+
+fn assert_extent(feature: &Feature, first_extent: bool, second_extent: bool) {
+    let FeatureDefinition::Operation(FeatureOperation::Pattern {
+        pattern: construction,
+        ..
+    }) = feature.evaluation.definition()
+    else {
+        panic!("pattern");
+    };
+    let PatternTransform::Linear { extent, second, .. } = construction.definition() else {
+        panic!("linear pattern");
+    };
+    assert_eq!(*extent, first_extent);
+    assert_eq!(second.as_ref().expect("second axis").extent, second_extent);
 }
 
 #[test]

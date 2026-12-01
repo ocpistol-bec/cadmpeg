@@ -1203,6 +1203,7 @@ fn encoder_writes_authored_with_retained_native_envelope_native_features() {
     }
     let patterns = [
         PatternKind::new(PatternTransform::Linear {
+            extent: false,
             direction: Some(
                 cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(1.0, 0.0, 0.0))
                     .unwrap(),
@@ -1210,6 +1211,7 @@ fn encoder_writes_authored_with_retained_native_envelope_native_features() {
             spacing: cadmpeg_ir::scalar::PositiveLength::new(10.0).unwrap(),
             count: 3,
             second: Some(cadmpeg_ir::features::patterns::LinearPatternDirection {
+                extent: false,
                 direction: cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(
                     0.0, 1.0, 0.0,
                 ))

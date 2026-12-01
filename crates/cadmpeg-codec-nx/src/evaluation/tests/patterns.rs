@@ -41,6 +41,7 @@ fn body_pattern_adds_one_copy_per_non_original_occurrence() {
                     .expect("distinct bodies"),
             ))],
             pattern: PatternKind::new(PatternTransform::Linear {
+                extent: false,
                 direction: Some(
                     cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(
                         1.0, 0.0, 0.0,

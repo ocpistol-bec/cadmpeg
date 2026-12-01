@@ -422,6 +422,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
     use cadmpeg_ir::math::Vector3;
 
     let linear = PatternKind::new(PatternTransform::Linear {
+        extent: false,
         direction: Some(
             cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(1.0, 0.0, 0.0))
                 .unwrap(),
@@ -436,6 +437,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
     assert!(!pattern_is_incomplete(&linear));
     let grid = PatternKind::<cadmpeg_ir::features::patterns::CompositePattern>::new(
         PatternTransform::Linear {
+            extent: false,
             direction: Some(
                 cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(1.0, 0.0, 0.0))
                     .unwrap(),
@@ -443,6 +445,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
             spacing: cadmpeg_ir::scalar::PositiveLength::new(10.0).unwrap(),
             count: 1,
             second: Some(cadmpeg_ir::features::patterns::LinearPatternDirection {
+                extent: false,
                 direction: cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(
                     0.0, 1.0, 0.0,
                 ))
@@ -461,6 +464,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
     assert!(pattern_is_incomplete(
         &PatternKind::<cadmpeg_ir::features::patterns::CompositePattern>::new(
             PatternTransform::Linear {
+                extent: false,
                 direction: None,
                 spacing: cadmpeg_ir::scalar::PositiveLength::new(10.0).unwrap(),
                 count: 3,
@@ -474,6 +478,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
     assert!(pattern_is_incomplete(
         &PatternKind::<cadmpeg_ir::features::patterns::CompositePattern>::new(
             PatternTransform::Linear {
+                extent: false,
                 direction: Some(
                     cadmpeg_ir::features::geometry::FeatureDirection3::new(Vector3::new(
                         1.0, 0.0, 0.0
@@ -504,6 +509,7 @@ fn nx_pattern_completeness_requires_every_regeneration_operand() {
             stages: cadmpeg_ir::features::patterns::CompositePattern::new(vec![PatternStage {
                 pattern: Box::new(
                     PatternKind::new(PatternTransform::Linear {
+                        extent: false,
                         direction: None,
                         spacing: cadmpeg_ir::scalar::PositiveLength::new(10.0).unwrap(),
                         count: 3,

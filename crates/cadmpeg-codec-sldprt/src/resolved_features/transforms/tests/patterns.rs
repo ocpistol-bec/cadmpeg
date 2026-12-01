@@ -650,6 +650,7 @@ fn pattern_inputs_keep_curve_bindings_and_directions_without_guessed_seeds() {
         .set_definition(FeatureDefinition::Operation(FeatureOperation::Pattern {
             seeds: Vec::new(),
             pattern: PatternKind::new(PatternTransform::Linear {
+                extent: false,
                 direction: None,
                 spacing: cadmpeg_ir::scalar::PositiveLength::new(5.0).unwrap(),
                 count: 3,
@@ -740,6 +741,7 @@ fn pattern_inputs_keep_curve_bindings_and_directions_without_guessed_seeds() {
         .set_definition(FeatureDefinition::Operation(FeatureOperation::Pattern {
             seeds: Vec::new(),
             pattern: PatternKind::new(PatternTransform::Linear {
+                extent: false,
                 direction: None,
                 spacing: cadmpeg_ir::scalar::PositiveLength::new(5.0).unwrap(),
                 count: 3,

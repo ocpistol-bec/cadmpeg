@@ -8620,6 +8620,7 @@ fn linear_pattern_axis(
             return Ok(None);
         };
         Ok(PatternKind::new(PatternTransform::Linear {
+            extent: false,
             direction,
             spacing,
             count,

@@ -504,10 +504,12 @@ fn a_linear_pattern_decodes_back_with_its_counts_and_spacings_under_d1_to_d4() {
     use cadmpeg_ir::scalar::PositiveLength;
 
     let (mut ir, id) = cube_with_foreign_pattern(PatternTransform::Linear {
+        extent: false,
         direction: Some(FeatureDirection3::new(Vector3::new(1.0, 0.0, 0.0)).unwrap()),
         spacing: PositiveLength::new(5.0).unwrap(),
         count: 4,
         second: Some(LinearPatternDirection {
+            extent: false,
             direction: FeatureDirection3::new(Vector3::new(0.0, 1.0, 0.0)).unwrap(),
             spacing: PositiveLength::new(7.0).unwrap(),
             count: 3,

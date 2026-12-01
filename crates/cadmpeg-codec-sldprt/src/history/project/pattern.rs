@@ -100,6 +100,7 @@ pub(super) fn project_pattern(
     let resolved = form.and_then(|form| {
         Some(match form {
             NativePatternClass::Linear => PatternKind::new(PatternTransform::Linear {
+                extent: false,
                 direction: match feature.properties.get("Direction") {
                     Some(value) => Some(parse_valid_direction(value)?),
                     None => None,
@@ -123,6 +124,7 @@ pub(super) fn project_pattern(
                 ) {
                     (Some(direction), Some(spacing), Some(count)) => {
                         Some(cadmpeg_ir::features::patterns::LinearPatternDirection {
+                            extent: false,
                             direction: parse_valid_direction(direction)?,
                             spacing: parse_positive_dimension_length_mm(spacing)?,
                             count: parse_count(count)?,

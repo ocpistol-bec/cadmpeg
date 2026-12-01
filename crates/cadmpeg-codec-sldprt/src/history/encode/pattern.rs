@@ -209,6 +209,7 @@ impl NeutralFeatureEncoder<'_, '_, '_> {
                     }
                 }
                 PatternTransform::Linear {
+                    extent: _,
                     direction,
                     spacing,
                     count,

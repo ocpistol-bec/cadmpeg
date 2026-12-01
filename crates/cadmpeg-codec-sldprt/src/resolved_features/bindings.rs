@@ -258,6 +258,7 @@ pub(crate) fn bind_pattern_inputs(
                         })
                     {
                         let admitted = PatternKind::new(PatternTransform::Linear {
+                            extent: false,
                             direction: None,
                             spacing,
                             count,
@@ -514,6 +515,7 @@ pub(crate) fn bind_pattern_inputs(
                         direction,
                         spacing,
                         count,
+                        extent,
                         second,
                         omitted_instances,
                         symmetric,
@@ -532,6 +534,7 @@ pub(crate) fn bind_pattern_inputs(
                                 direction = Some(*first);
                                 second =
                                     Some(cadmpeg_ir::features::patterns::LinearPatternDirection {
+                                        extent: false,
                                         direction: *second_direction,
                                         spacing,
                                         count,
@@ -545,6 +548,7 @@ pub(crate) fn bind_pattern_inputs(
                         direction,
                         spacing: *spacing,
                         count: *count,
+                        extent: *extent,
                         second,
                         omitted_instances: omitted_instances.clone(),
                         symmetric: *symmetric,

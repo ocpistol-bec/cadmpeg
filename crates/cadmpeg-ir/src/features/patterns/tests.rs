@@ -123,6 +123,7 @@ fn factor(value: f64) -> PositiveReal {
 
 fn linear<C>(count: u32) -> PatternTransform<C> {
     PatternTransform::Linear {
+        extent: false,
         direction: None,
         spacing: PositiveLength::new(1.0).unwrap(),
         count,
@@ -147,10 +148,12 @@ fn pattern_admission_rejects_invalid_numeric_operands() {
     for transform in [
         linear::<CompositePattern>(0),
         PatternTransform::Linear {
+            extent: false,
             direction: None,
             spacing: PositiveLength::new(1.0).unwrap(),
             count: 1,
             second: Some(LinearPatternDirection {
+                extent: false,
                 direction: axis,
                 spacing: PositiveLength::new(1.0).unwrap(),
                 count: 0,
@@ -361,7 +364,7 @@ fn admitted_pattern_wire_preserves_tags_and_optional_fields() {
         json!({"kind":"unresolved","form":"mirror"}),
         json!({"kind":"unresolved","form":"scale"}),
         json!({"kind":"unresolved","form":"composite"}),
-        json!({"kind":"linear","spacing":1.0,"count":1, "omitted_instances": [], "symmetric": false}),
+        json!({"kind":"linear","spacing":1.0,"count":1,"extent":false, "omitted_instances": [], "symmetric": false}),
         json!({"kind":"linear_offsets","offsets":[0.0]}),
         json!({"kind":"circular","axis_origin":{"x":0.0,"y":0.0,"z":0.0},"axis_dir":{"x":0.0,"y":0.0,"z":1.0},"angle":1.0,"count":1}),
         json!({"kind":"circular_angles","axis_origin":{"x":0.0,"y":0.0,"z":0.0},"axis_dir":{"x":0.0,"y":0.0,"z":1.0},"angles":[0.0]}),
@@ -379,10 +382,12 @@ fn admitted_pattern_wire_preserves_tags_and_optional_fields() {
 #[test]
 fn composite_pattern_counts_use_primary_instance_counts() {
     let first = PatternTransform::Linear {
+        extent: false,
         direction: None,
         spacing: PositiveLength::new(1.0).unwrap(),
         count: 2,
         second: Some(LinearPatternDirection {
+            extent: false,
             direction: direction(0.0, 1.0, 0.0),
             spacing: PositiveLength::new(1.0).unwrap(),
             count: 3,
@@ -431,7 +436,7 @@ fn pattern_wire_refuses_a_degenerate_direction_point_or_scale_factor() {
 #[test]
 fn admitted_pattern_wire_round_trips_every_carried_field() {
     for wire in [
-        json!({"kind":"linear","direction":{"x":0.0,"y":0.0,"z":1.0},"spacing":1.0,"count":2,"second":{"direction":{"x":0.0,"y":1.0,"z":0.0},"spacing":2.0,"count":3,"symmetric":false}, "omitted_instances": [], "symmetric": false}),
+        json!({"kind":"linear","direction":{"x":0.0,"y":0.0,"z":1.0},"spacing":1.0,"count":2,"extent":false,"second":{"direction":{"x":0.0,"y":1.0,"z":0.0},"spacing":2.0,"count":3,"extent":false,"symmetric":false}, "omitted_instances": [], "symmetric": false}),
         json!({"kind":"linear_offsets","direction":{"x":1.0,"y":0.0,"z":0.0},"offsets":[0.0,1.0]}),
         json!({"kind":"circular","axis_origin":{"x":1.0,"y":2.0,"z":3.0},"axis_dir":{"x":0.0,"y":0.0,"z":1.0},"angle":1.0,"count":2}),
         json!({"kind":"circular_angles","axis_origin":{"x":1.0,"y":2.0,"z":3.0},"axis_dir":{"x":0.0,"y":0.0,"z":1.0},"angles":[0.0,1.0]}),

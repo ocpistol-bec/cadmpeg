@@ -432,6 +432,7 @@ impl PatternTransform<NoNestedComposite> {
                 direction,
                 spacing,
                 count,
+                extent,
                 second,
                 omitted_instances,
                 symmetric,
@@ -439,6 +440,7 @@ impl PatternTransform<NoNestedComposite> {
                 direction,
                 spacing,
                 count,
+                extent,
                 second,
                 omitted_instances,
                 symmetric,
@@ -555,10 +557,15 @@ pub enum PatternTransform<C = CompositePattern> {
             deserialize_with = "deserialize_direction"
         )]
         direction: Option<FeatureDirection3>,
-        /// Distance between consecutive instances.
+        /// Distance between consecutive instances; where `extent` holds, the
+        /// extent divided by one less than `count`.
         spacing: PositiveLength,
         /// Nominal first-direction grid size, including the original.
         count: u32,
+        /// Whether the source stored the whole span of the grid instead of the
+        /// distance between consecutive instances.
+        #[serde(default)]
+        extent: bool,
         /// Optional complete second translation direction.
         #[serde(
             default,
@@ -843,10 +850,15 @@ pub enum PatternStageCombination {
 pub struct LinearPatternDirection {
     /// Translation direction with a finite nonzero norm.
     pub direction: FeatureDirection3,
-    /// Distance between consecutive instances.
+    /// Distance between consecutive instances; where `extent` holds, the
+    /// extent divided by one less than `count`.
     pub spacing: PositiveLength,
     /// Nominal grid size along this direction, including the original.
     pub count: u32,
+    /// Whether the source stored the whole span of the grid instead of the
+    /// distance between consecutive instances.
+    #[serde(default)]
+    pub extent: bool,
     /// Whether the instances lie on both sides of the original, distributed
     /// as for a symmetric first direction.
     pub symmetric: bool,

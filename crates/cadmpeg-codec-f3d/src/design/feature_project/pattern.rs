@@ -373,6 +373,7 @@ pub(super) fn project_rectangular_pattern_scalars(
                 *direction,
                 *symmetric,
                 Some(cadmpeg_ir::features::patterns::LinearPatternDirection {
+                    extent: false,
                     direction: cadmpeg_ir::features::geometry::FeatureDirection3::from(
                         *second_direction,
                     ),
@@ -385,6 +386,7 @@ pub(super) fn project_rectangular_pattern_scalars(
         _ => return None,
     };
     let pattern = PatternKind::new(PatternTransform::Linear {
+        extent: false,
         direction: direction.map(cadmpeg_ir::features::geometry::FeatureDirection3::from),
         spacing,
         count,

@@ -24,7 +24,7 @@ use cadmpeg_ir::features::patterns::{
 };
 use cadmpeg_ir::features::{Feature, FeatureDefinition, FeatureOperation};
 use cadmpeg_ir::math::Vector3;
-use cadmpeg_ir::scalar::PositiveLength;
+use cadmpeg_ir::scalar::{Length, PositiveLength};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -529,20 +529,20 @@ fn direction(
         ))
         .map(FeatureDirection3::from);
     }
-    let Operand::Line {
+    let Some(Operand::Line {
         state,
         reverse,
         geometry,
         links,
         span,
-    } = operands.get_for(source, reference)?
+    }) = operands.get_for(source, reference)
     else {
         return None;
     };
     let type_id = operands
         .raw
-        .get(&(token.to_owned(), reference.record_ordinal()?))?
-        .as_ref()?;
+        .get(&(token.to_owned(), reference.record_ordinal()?))
+        .and_then(Option::as_ref)?;
     if !matches!(
         (*type_id, *state),
         (LINE_DIRECTION_TYPE, -1) | (EDGE_DIRECTION_TYPE, 1 | 2)
@@ -557,10 +557,8 @@ fn direction(
         .get(&(token.to_owned(), geometry.record_ordinal()?))
         == Some(&Some(WORK_AXIS_TYPE))
     {
-        let axis = axis_direction(
-            resolve_property(token, geometry.index(), index)?,
-            source.save_version_major,
-        )?;
+        let record = resolve_property(token, geometry.index(), index)?;
+        let axis = axis_direction(record, source.save_version_major)?;
         if vector != axis {
             return None;
         }
@@ -614,25 +612,49 @@ fn axis(
         12
     };
     let count = count_at(source, base + axis, index)?;
-    let spacing = PositiveLength::try_from(length_reference(
+    let distance = length_reference(
         source.identity.segment_token.as_str(),
         slot(source, base + 2 + axis)?.index(),
         index,
-    )?)
-    .ok()?;
-    let direction = direction(source, base + 4 + axis, index, operands)?;
-    if [6, 8, 10, 12]
+    )?;
+    // The option booleans: `base + 6` selects the extent mode, in which the
+    // distance slot holds the whole span of the grid instead of the gap
+    // between instances; the remaining controls are not decoded yet and must
+    // stay off.
+    let extent_mode = bool_at(source, base + 6 + axis, index)?;
+    if [8, 10, 12]
         .into_iter()
         .any(|offset| bool_at(source, base + offset + axis, index) != Some(false))
     {
         return None;
     }
+    let spacing = if extent_mode {
+        extent_spacing(distance, count)?
+    } else {
+        PositiveLength::try_from(distance).ok()?
+    };
+    let direction = direction(source, base + 4 + axis, index, operands)?;
     Some(LinearPatternDirection {
         direction,
         spacing,
         count,
+        extent: extent_mode,
         symmetric: false,
     })
+}
+
+/// Convert a grid span into the gap between its `count` evenly placed
+/// instances: the span divided by one less than the count.
+fn extent_spacing(distance: Length, count: u32) -> Option<PositiveLength> {
+    let steps = count.checked_sub(1)?;
+    let value = if steps == 0 {
+        // A single instance uses no gap; the span itself is the only stored
+        // positive distance and keeps the layout well formed.
+        distance.get()
+    } else {
+        distance.get() / f64::from(steps)
+    };
+    PositiveLength::try_from(value).ok()
 }
 
 fn fixed_header(source: &PmDcPatternFeature) -> bool {
@@ -679,7 +701,10 @@ fn construction<'a>(
     index: &ProjectionIndex<'_>,
     operands: &'a Operands,
 ) -> Option<LinearConstruction<'a>> {
-    if !fixed_header(source) || !fixed_properties(|number| property_at(source, number, index)) {
+    if !fixed_header(source) {
+        return None;
+    }
+    if !fixed_properties(|number| property_at(source, number, index)) {
         return None;
     }
     let bodies_mode = bool_at(source, 6, index)?;
@@ -703,8 +728,8 @@ fn construction<'a>(
     }
     let placement_transform = index
         .transforms
-        .get(&(token, slot(source, 0)?.record_ordinal()?))?
-        .as_ref()?;
+        .get(&(token, slot(source, 0)?.record_ordinal()?))
+        .and_then(Option::as_ref)?;
     if placement_transform.matrix.rows() != IDENTITY_PLACEMENT {
         return None;
     }
@@ -771,6 +796,7 @@ impl LinearConstruction<'_> {
             direction: Some(self.first.direction),
             spacing: self.first.spacing,
             count: self.first.count,
+            extent: self.first.extent,
             second: self.second,
             omitted_instances,
             symmetric: false,
@@ -783,6 +809,7 @@ impl LinearConstruction<'_> {
             direction,
             spacing,
             count,
+            extent,
             second,
             omitted_instances,
             symmetric,
@@ -794,6 +821,7 @@ impl LinearConstruction<'_> {
             && direction.as_ref() == Some(&self.first.direction)
             && spacing == &self.first.spacing
             && count == &self.first.count
+            && *extent == self.first.extent
             && second == &self.second
             && omitted_instances.len() == self.suppressed.len()
             && omitted_instances
@@ -920,13 +948,18 @@ pub(super) fn project(
         return None;
     }
     let collection = property_at(source, if bodies_mode { 10 } else { 9 }, index)?;
-    let (id, result) = match result_from_collection(ctx, &source.identity, collection, index)? {
-        Ok(result) => result,
-        Err(error) => return Some(Err(error)),
+    let (id, result) = match result_from_collection(ctx, &source.identity, collection, index) {
+        Some(Ok(result)) => result,
+        Some(Err(error)) => return Some(Err(error)),
+        None => {
+            return None;
+        }
     };
     let pattern = match construction.pattern(ctx) {
         Ok(Some(pattern)) => pattern,
-        Ok(None) => return None,
+        Ok(None) => {
+            return None;
+        }
         Err(error) => return Some(Err(error)),
     };
     let mut feature = match native_feature(ctx, &source.identity, label, source.id()) {

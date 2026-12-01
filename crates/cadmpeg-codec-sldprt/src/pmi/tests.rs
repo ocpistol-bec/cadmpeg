@@ -166,6 +166,7 @@ fn linear_pattern_primary_and_secondary_counts_are_count_parameters() {
             FeatureDefinition::Operation(FeatureOperation::Pattern {
                 seeds: Vec::new(),
                 pattern: PatternKind::new(PatternTransform::Linear {
+                    extent: false,
                     direction: None,
                     spacing: cadmpeg_ir::scalar::PositiveLength::new(10.0).unwrap(),
                     count: 2,

@@ -101,6 +101,7 @@ fn operation_with_count(
             FeatureId::mint("f3d:model:feature#seed").unwrap(),
         )],
         pattern: PatternKind::new(PatternTransform::Linear {
+            extent: false,
             direction: direction.map(|value| FeatureDirection3::new(value).unwrap()),
             spacing: PositiveLength::new(5.0).unwrap(),
             count,
@@ -144,6 +145,7 @@ fn two_directions_keep_their_source_spans_and_resolved_axes() {
     let operation = operation(
         Some(Vector3::new(1.0, 0.0, 0.0)),
         Some(LinearPatternDirection {
+            extent: false,
             direction: FeatureDirection3::new(Vector3::new(0.0, -1.0, 0.0)).unwrap(),
             spacing: PositiveLength::new(10.0).unwrap(),
             count: 2,
@@ -366,6 +368,7 @@ fn a_pitch_run_states_no_symmetric_extent() {
 fn a_direction_two_only_pattern_projects_from_the_two_run_definition() {
     let scope = scope([1, 3], [1.0, 2.0], 7, false);
     let second = LinearPatternDirection {
+        extent: false,
         direction: FeatureDirection3::new(Vector3::new(0.0, 1.0, 0.0)).unwrap(),
         spacing: PositiveLength::new(5.0).unwrap(),
         count: 3,

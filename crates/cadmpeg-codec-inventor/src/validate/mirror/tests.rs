@@ -70,6 +70,7 @@ fn mirror_construction_recognizes_patterns_and_shapes() {
         FeatureOperation::Pattern {
             seeds,
             pattern: PatternKind::new(PatternTransform::Linear {
+                extent: false,
                 direction: None,
                 spacing: PositiveLength::new(1.0).expect("spacing"),
                 count: 2,
